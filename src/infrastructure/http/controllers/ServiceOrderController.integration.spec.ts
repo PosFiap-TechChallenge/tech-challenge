@@ -17,7 +17,10 @@ const prisma = container.get<PrismaClient>(TYPES.PrismaClient);
 const CPF = '529.982.247-25';
 const OTHER_CNPJ = '11.222.333/0001-81';
 
-const newVehicle = { plate: 'ABC-1D23', brand: 'Fiat', model: 'Argo', year: 2022 };
+const PLATE = 'ABC-1D23';
+const SECOND_PLATE = 'DEF-4567';
+
+const vehicleData = { brand: 'Fiat', model: 'Argo', year: 2022 };
 
 const oil = {
   code: 'OLEO-5W30',
@@ -64,8 +67,18 @@ describe('Ordem de Servico (HTTP + PostgreSQL)', () => {
     return z.uuid().parse(body.id);
   }
 
-  async function openOrder(vehicle: object = newVehicle): Promise<string> {
-    return created(attendant.post('/service-orders').send({ customerDocument: CPF, vehicle }));
+  function openRequest(body: object = {}): request.Test {
+    return attendant
+      .post('/service-orders')
+      .send({ customerDocument: CPF, vehicle: { plate: PLATE }, ...body });
+  }
+
+  async function openOrder(plate: string = PLATE): Promise<string> {
+    return created(openRequest({ vehicle: { plate } }));
+  }
+
+  async function registerVehicle(customerId: string, plate: string): Promise<string> {
+    return created(attendant.post('/vehicles').send({ ...vehicleData, plate, customerId }));
   }
 
   /** Monta a OS ate o orcamento enviado: servico, pecas, diagnostico e envio. */
@@ -99,7 +112,11 @@ describe('Ordem de Servico (HTTP + PostgreSQL)', () => {
   beforeEach(async () => {
     await resetDatabase(prisma);
 
-    await created(attendant.post('/customers').send({ name: 'Joao da Silva', document: CPF }));
+    const customerId = await created(
+      attendant.post('/customers').send({ name: 'Joao da Silva', document: CPF }),
+    );
+    await registerVehicle(customerId, PLATE);
+    await registerVehicle(customerId, SECOND_PLATE);
     serviceId = await created(
       admin.post('/services').send({ name: 'Troca de oleo', price: 120, estimatedMinutes: 45 }),
     );
@@ -243,12 +260,7 @@ describe('Ordem de Servico (HTTP + PostgreSQL)', () => {
 
   it('duas OS disputam as ultimas unidades: as reservas nunca passam do saldo', async () => {
     const first = await openOrder();
-    const second = await created(
-      attendant.post('/service-orders').send({
-        customerDocument: CPF,
-        vehicle: { ...newVehicle, plate: 'DEF-4567' },
-      }),
-    );
+    const second = await openOrder(SECOND_PLATE);
     await quote(first, [[filterId, 2]]);
     await quote(second, [[filterId, 2]]);
 
@@ -323,45 +335,97 @@ describe('Ordem de Servico (HTTP + PostgreSQL)', () => {
   });
 
   describe('abertura da OS', () => {
-    it('reaproveita o veiculo ja cadastrado do cliente e cadastra o novo na mesma operacao', async () => {
-      const first = (await attendant.get(`/service-orders/${await openOrder()}`)).body;
-      const again = await attendant
-        .post('/service-orders')
-        .send({ customerDocument: '52998224725', vehicle: { plate: 'abc1d23' } });
-
-      expect(again.status).toBe(201);
-      expect(again.body.vehicleId).toBe(first.vehicleId);
-      expect((await attendant.get('/vehicles').expect(200)).body.total).toBe(1);
-    });
-
-    it('nao deixa veiculo orfao quando a abertura falha', async () => {
-      const response = await attendant.post('/service-orders').send({
-        customerDocument: OTHER_CNPJ,
-        vehicle: { ...newVehicle, plate: 'GHI-7890' },
+    it('abre a OS com servicos e pecas em uma chamada, com os precos do catalogo e do estoque', async () => {
+      const response = await openRequest({
+        services: [{ serviceId }],
+        parts: [
+          { partId: oilId, quantity: 4.5 },
+          { partId: filterId, quantity: 1 },
+          { partId: filterId, quantity: 1 },
+        ],
       });
 
-      expect(response.status).toBe(404);
-      expect((await attendant.get('/vehicles').expect(200)).body.total).toBe(0);
+      expect(response.status).toBe(201);
+      expect(response.headers['location']).toBe(`/service-orders/${response.body.id}`);
+      expect(response.body).toMatchObject({
+        status: 'RECEIVED',
+        serviceItems: [{ serviceId, price: 120 }],
+        partItems: [
+          { partId: oilId, quantity: 4.5, unitPrice: 45.9 },
+          { partId: filterId, quantity: 2, unitPrice: 25.9 },
+        ],
+        total: 378.35,
+      });
+
+      const stored = (await admin.get(`/service-orders/${response.body.id}`).expect(200)).body;
+
+      expect(stored.serviceItems).toHaveLength(1);
+      expect(stored.partItems).toHaveLength(2);
+      expect(await part(filterId)).toMatchObject({ quantity: 3, reserved: 0 });
     });
 
-    it('rejeita veiculo de outro cliente, veiculo novo sem dados e CPF invalido', async () => {
-      await created(attendant.post('/customers').send({ name: 'Empresa X', document: OTHER_CNPJ }));
-      await openOrder();
+    it('identifica o veiculo pela placa sem mascara e ignora dados de cadastro enviados', async () => {
+      const opened = (await admin.get(`/service-orders/${await openOrder()}`)).body;
+      const again = await openRequest({
+        customerDocument: '52998224725',
+        vehicle: { plate: 'abc1d23', brand: 'Outra', model: 'Outro', year: 1999 },
+      });
 
-      const foreign = await attendant
-        .post('/service-orders')
-        .send({ customerDocument: OTHER_CNPJ, vehicle: { plate: 'ABC1D23' } });
-      const incomplete = await attendant
-        .post('/service-orders')
-        .send({ customerDocument: CPF, vehicle: { plate: 'JKL-1234' } });
-      const invalidDocument = await attendant
-        .post('/service-orders')
-        .send({ customerDocument: '111.111.111-11', vehicle: newVehicle });
+      expect(again.status).toBe(201);
+      expect(again.body.vehicleId).toBe(opened.vehicleId);
+      expect((await attendant.get('/vehicles').expect(200)).body.total).toBe(2);
+    });
+
+    it('cliente ou veiculo nao cadastrados respondem 404 e nada e cadastrado', async () => {
+      const unknownCustomer = await openRequest({ customerDocument: OTHER_CNPJ });
+      const unknownVehicle = await openRequest({
+        vehicle: { plate: 'GHI-7890', ...vehicleData },
+      });
+
+      expect(unknownCustomer.status).toBe(404);
+      expect(unknownVehicle.status).toBe(404);
+      expect((await attendant.get('/vehicles').expect(200)).body.total).toBe(2);
+      expect((await attendant.get('/customers').expect(200)).body.total).toBe(1);
+      expect((await admin.get('/service-orders').expect(200)).body.total).toBe(0);
+    });
+
+    it('referencia invalida entre os itens nao grava a OS', async () => {
+      const missingService = await openRequest({
+        services: [{ serviceId }, { serviceId: '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e' }],
+      });
+      const missingPart = await openRequest({
+        parts: [{ partId: '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e', quantity: 1 }],
+      });
+      const noStock = await openRequest({ parts: [{ partId: filterId, quantity: 4 }] });
+      const repeatedService = await openRequest({
+        services: [{ serviceId }, { serviceId }],
+      });
+
+      expect([missingService.status, missingPart.status]).toEqual([404, 404]);
+      expect(noStock.status).toBe(422);
+      expect(noStock.body.error.code).toBe('INSUFFICIENT_STOCK');
+      expect(repeatedService.status).toBe(422);
+      expect(repeatedService.body.error.code).toBe('SERVICE_ALREADY_IN_ORDER');
+      expect((await admin.get('/service-orders').expect(200)).body.total).toBe(0);
+    });
+
+    it('rejeita veiculo de outro cliente, documento invalido e itens malformados', async () => {
+      await created(attendant.post('/customers').send({ name: 'Empresa X', document: OTHER_CNPJ }));
+
+      const foreign = await openRequest({ customerDocument: OTHER_CNPJ });
+      const invalidDocument = await openRequest({ customerDocument: '111.111.111-11' });
+      const invalidQuantity = await openRequest({ parts: [{ partId: filterId, quantity: 0 }] });
+      const invalidServiceId = await openRequest({ services: [{ serviceId: 'nao-e-uuid' }] });
+      const tooManyItems = await openRequest({
+        services: Array.from({ length: 51 }, () => ({ serviceId })),
+      });
 
       expect(foreign.status).toBe(422);
       expect(foreign.body.error.code).toBe('VEHICLE_OWNED_BY_ANOTHER_CUSTOMER');
-      expect(incomplete.status).toBe(400);
       expect(invalidDocument.status).toBe(400);
+      expect(invalidQuantity.status).toBe(400);
+      expect(invalidServiceId.status).toBe(400);
+      expect(tooManyItems.status).toBe(400);
     });
   });
 
@@ -464,7 +528,7 @@ describe('Ordem de Servico (HTTP + PostgreSQL)', () => {
   describe('listagem e protecao', () => {
     it('lista com filtro por status e cliente, e o detalhe e restrito a usuarios autenticados', async () => {
       const first = await openOrder();
-      await openOrder({ ...newVehicle, plate: 'DEF-4567' });
+      await openOrder(SECOND_PLATE);
       await mechanic.post(`/service-orders/${first}/diagnosis`).expect(200);
 
       const diagnosing = (await mechanic.get('/service-orders?status=IN_DIAGNOSIS').expect(200))
@@ -484,7 +548,7 @@ describe('Ordem de Servico (HTTP + PostgreSQL)', () => {
         (
           await mechanic
             .post('/service-orders')
-            .send({ customerDocument: CPF, vehicle: newVehicle })
+            .send({ customerDocument: CPF, vehicle: { plate: PLATE } })
         ).status,
       ).toBe(403);
       expect((await attendant.post(`/service-orders/${orderId}/diagnosis`)).status).toBe(403);

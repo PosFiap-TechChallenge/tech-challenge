@@ -181,17 +181,21 @@ function registerOrderBasics(registry: OpenAPIRegistry, order: object): void {
     tags: [ORDERS_TAG],
     security: [{ [BEARER_AUTH]: [] }],
     summary:
-      'Abre a OS (status Recebida). Identifica o cliente por CPF/CNPJ e o veiculo pela placa; veiculo novo e cadastrado na mesma transacao',
+      'Abre a OS (status Recebida) com servicos e pecas. Cliente e veiculo devem estar cadastrados e sao identificados por CPF/CNPJ e placa',
     request: { body: { content: { 'application/json': { schema: createInput } } } },
     responses: {
       401: unauthorized,
       403: { description: 'Usuario sem papel ADMIN ou ATTENDANT' },
       201: { description: 'OS aberta', content: orderResponse },
       400: {
-        description: 'Payload invalido, CPF/CNPJ ou placa invalidos, ou veiculo novo sem dados',
+        description:
+          'Payload invalido: CPF/CNPJ, placa, ids ou quantidades invalidos, ou mais de 50 itens',
       },
-      404: { description: 'Cliente nao encontrado' },
-      422: { description: 'Veiculo pertence a outro cliente' },
+      404: { description: 'Cliente, veiculo, servico ou peca nao encontrados' },
+      422: {
+        description:
+          'Veiculo de outro cliente, servico repetido ou estoque disponivel insuficiente para a peca',
+      },
     },
   });
 

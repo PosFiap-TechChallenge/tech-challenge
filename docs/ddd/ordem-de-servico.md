@@ -14,24 +14,24 @@ Legenda: 🟩 ator · 🟦 comando · 🟨 evento de domínio · 🟪 política 
 
 Atores: 🟩 **Cliente** e 🟩 **Atendente**. Agregados: 🟧 Cliente, 🟧 Veículo e 🟧 **Ordem de Serviço**.
 
-| #   | Comando                           | Evento                      | Onde no código                                                                   |
-| --- | --------------------------------- | --------------------------- | -------------------------------------------------------------------------------- |
-| 1   | 🟦 Identificar cliente (CPF/CNPJ) | 🟨 Cliente identificado     | `CreateServiceOrderUseCase` busca o cliente por documento (consulta, sem evento) |
-| 2   | 🟦 Cadastrar veículo              | 🟨 Veículo cadastrado       | `VehicleRegisteredEvent`, só quando a placa ainda não existe                     |
-| 3   | 🟦 Criar ordem de serviço         | 🟨 OS criada (**Recebida**) | `ServiceOrder.create` → `ServiceOrderCreatedEvent`                               |
-| 4   | 🟦 Adicionar serviço(s)           | 🟨 Serviço adicionado       | `ServiceOrder.addService` → `ServiceAddedEvent`                                  |
-| 5   | 🟦 Adicionar peça(s)              | 🟨 Peça adicionada          | `ServiceOrder.addPart` → `PartAddedEvent`                                        |
-| 6   | 🟦 Gerar orçamento                | 🟨 Orçamento gerado         | `ServiceOrder.sendBudget` → `BudgetGeneratedEvent`                               |
-| 7   | 🟦 Enviar orçamento ao cliente    | 🟨 Orçamento enviado        | o mesmo comando → `BudgetSentEvent`                                              |
-| 8   | 🟦 Aprovar orçamento              | 🟨 Orçamento aprovado       | `ServiceOrder.approveBudget` → `BudgetApprovedEvent`                             |
+| #   | Comando                           | Evento                      | Onde no código                                                                           |
+| --- | --------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------- |
+| 1   | 🟦 Identificar cliente (CPF/CNPJ) | 🟨 Cliente identificado     | `CreateServiceOrderUseCase` busca o cliente por documento (consulta, sem evento)         |
+| 2   | 🟦 Identificar veículo (placa)    | 🟨 Veículo identificado     | `CreateServiceOrderUseCase` busca o veículo do cliente pela placa (consulta, sem evento) |
+| 3   | 🟦 Criar ordem de serviço         | 🟨 OS criada (**Recebida**) | `ServiceOrder.create` → `ServiceOrderCreatedEvent`                                       |
+| 4   | 🟦 Adicionar serviço(s)           | 🟨 Serviço adicionado       | `ServiceOrder.addService` → `ServiceAddedEvent`, na abertura ou depois                   |
+| 5   | 🟦 Adicionar peça(s)              | 🟨 Peça adicionada          | `ServiceOrder.addPart` → `PartAddedEvent`, na abertura ou depois                         |
+| 6   | 🟦 Gerar orçamento                | 🟨 Orçamento gerado         | `ServiceOrder.sendBudget` → `BudgetGeneratedEvent`                                       |
+| 7   | 🟦 Enviar orçamento ao cliente    | 🟨 Orçamento enviado        | o mesmo comando → `BudgetSentEvent`                                                      |
+| 8   | 🟦 Aprovar orçamento              | 🟨 Orçamento aprovado       | `ServiceOrder.approveBudget` → `BudgetApprovedEvent`                                     |
 
 Políticas:
 
-| Política                                         | Implementação                                                                                               |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| 🟪 Validar dados do cliente (CPF/CNPJ)           | `TaxDocument` e `taxDocumentSchema`: dígitos verificadores de CPF e de CNPJ (inclusive alfanumérico)        |
-| 🟪 Verificar estoque antes de adicionar peça     | `AddPartToOrderUseCase` chama `Part.assertAvailable` com o **total** que a OS já pede daquela peça          |
-| 🟪 Calcular o valor do orçamento automaticamente | `ServiceOrder.budgetTotal`: soma de serviços e peças (preço × quantidade), sempre atual; congelado no envio |
+| Política                                         | Implementação                                                                                                                     |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| 🟪 Validar dados do cliente (CPF/CNPJ)           | `TaxDocument` e `taxDocumentSchema`: dígitos verificadores de CPF e de CNPJ (inclusive alfanumérico)                              |
+| 🟪 Verificar estoque antes de adicionar peça     | `CreateServiceOrderUseCase` e `AddPartToOrderUseCase` chamam `Part.assertAvailable` com o **total** que a OS já pede daquela peça |
+| 🟪 Calcular o valor do orçamento automaticamente | `ServiceOrder.budgetTotal`: soma de serviços e peças (preço × quantidade), sempre atual; congelado no envio                       |
 
 ### 1.2 Acompanhamento da Ordem de Serviço
 
@@ -148,7 +148,7 @@ transação do PostgreSQL.
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Aprovar orçamento                         | OS + reserva de todas as peças na **mesma transação**. Sem saldo para qualquer peça, nada é gravado: nem a OS muda, nem outra peça é reservada.                                                                                |
 | Finalizar serviço                         | OS + consumo de todas as peças na mesma transação.                                                                                                                                                                             |
-| Criar OS com veículo novo                 | Veículo + OS na mesma transação: não sobra veículo sem OS se a abertura falhar.                                                                                                                                                |
+| Abrir OS com serviços e peças             | Cliente, veículo, serviços e peças são validados antes de gravar; a OS é gravada com os itens numa única operação. Referência inválida ou peça sem saldo: nada é gravado.                                                      |
 | Falha depois de gravar parte do trabalho  | A transação é desfeita por inteiro. Eventos só são publicados após o commit, então falha não gera evento.                                                                                                                      |
 | Duas operações na mesma OS ao mesmo tempo | A OS é **travada ao ser carregada** dentro da unidade de trabalho (`SELECT … FOR UPDATE`): os comandos rodam um de cada vez e sempre leem a OS inteira e consistente. O `version` (lock otimista) segue como segunda barreira. |
 | Conflito de versão (OS ou peça)           | A transação inteira é refeita (até 5 vezes, com espera aleatória) a partir de uma nova leitura: as regras são reavaliadas sobre o estado novo.                                                                                 |
@@ -168,7 +168,7 @@ transação inteira.
 
 | Método e rota                                 | Quem             | Comando / consulta                                 |
 | --------------------------------------------- | ---------------- | -------------------------------------------------- |
-| `POST /service-orders`                        | ADMIN, ATTENDANT | Identificar cliente, cadastrar veículo, criar OS   |
+| `POST /service-orders`                        | ADMIN, ATTENDANT | Identificar cliente e veículo, criar OS com itens  |
 | `GET /service-orders`                         | autenticado      | Listar (filtros `status`, `customerId`, paginação) |
 | `GET /service-orders/:id`                     | autenticado      | Detalhar: itens, orçamento, total e histórico      |
 | `POST /service-orders/:id/services`           | autenticado      | Adicionar serviço                                  |

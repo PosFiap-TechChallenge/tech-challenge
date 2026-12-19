@@ -572,21 +572,21 @@ Reservar, liberar e consumir peças não têm rota: são disparados pela Ordem d
 
 ### Ordens de Serviço
 
-| Método | Rota                                   | Acesso                       | Descrição                                                      |
-| ------ | -------------------------------------- | ---------------------------- | -------------------------------------------------------------- |
-| POST   | `/service-orders`                      | `ADMIN`/`ATTENDANT`          | Abre a OS (Recebida): cliente por CPF/CNPJ, veículo pela placa |
-| GET    | `/service-orders`                      | qualquer usuário autenticado | Lista paginada, filtros `status` e `customerId`                |
-| GET    | `/service-orders/:id`                  | qualquer usuário autenticado | Detalha: itens, orçamento, total e histórico                   |
-| POST   | `/service-orders/:id/services`         | qualquer usuário autenticado | Inclui serviço do catálogo (preço congelado)                   |
-| DELETE | `/service-orders/:id/services/:itemId` | qualquer usuário autenticado | Remove serviço (antes do envio do orçamento)                   |
-| POST   | `/service-orders/:id/parts`            | qualquer usuário autenticado | Inclui peça, conferindo o estoque disponível                   |
-| DELETE | `/service-orders/:id/parts/:itemId`    | qualquer usuário autenticado | Remove peça (antes do envio do orçamento)                      |
-| POST   | `/service-orders/:id/diagnosis`        | `ADMIN`/`MECHANIC`           | Recebida → Em diagnóstico                                      |
-| POST   | `/service-orders/:id/budget/send`      | `ADMIN`/`ATTENDANT`          | Gera o orçamento automático e envia: → Aguardando aprovação    |
-| POST   | `/service-orders/:id/budget/approve`   | `ADMIN`/`ATTENDANT`          | Registra a aprovação: → Em execução, reservando as peças       |
-| POST   | `/service-orders/:id/budget/reject`    | `ADMIN`/`ATTENDANT`          | Registra a rejeição: volta a Em diagnóstico                    |
-| POST   | `/service-orders/:id/finish`           | `ADMIN`/`MECHANIC`           | Em execução → Finalizada, consumindo as peças                  |
-| POST   | `/service-orders/:id/deliver`          | `ADMIN`/`ATTENDANT`          | Finalizada → Entregue                                          |
+| Método | Rota                                   | Acesso                       | Descrição                                                                                                                      |
+| ------ | -------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/service-orders`                      | `ADMIN`/`ATTENDANT`          | Abre a OS (Recebida): cliente por CPF/CNPJ, veículo pela placa, serviços e peças pelo id (cliente e veículo cadastrados antes) |
+| GET    | `/service-orders`                      | qualquer usuário autenticado | Lista paginada, filtros `status` e `customerId`                                                                                |
+| GET    | `/service-orders/:id`                  | qualquer usuário autenticado | Detalha: itens, orçamento, total e histórico                                                                                   |
+| POST   | `/service-orders/:id/services`         | qualquer usuário autenticado | Inclui serviço do catálogo (preço congelado)                                                                                   |
+| DELETE | `/service-orders/:id/services/:itemId` | qualquer usuário autenticado | Remove serviço (antes do envio do orçamento)                                                                                   |
+| POST   | `/service-orders/:id/parts`            | qualquer usuário autenticado | Inclui peça, conferindo o estoque disponível                                                                                   |
+| DELETE | `/service-orders/:id/parts/:itemId`    | qualquer usuário autenticado | Remove peça (antes do envio do orçamento)                                                                                      |
+| POST   | `/service-orders/:id/diagnosis`        | `ADMIN`/`MECHANIC`           | Recebida → Em diagnóstico                                                                                                      |
+| POST   | `/service-orders/:id/budget/send`      | `ADMIN`/`ATTENDANT`          | Gera o orçamento automático e envia: → Aguardando aprovação                                                                    |
+| POST   | `/service-orders/:id/budget/approve`   | `ADMIN`/`ATTENDANT`          | Registra a aprovação: → Em execução, reservando as peças                                                                       |
+| POST   | `/service-orders/:id/budget/reject`    | `ADMIN`/`ATTENDANT`          | Registra a rejeição: volta a Em diagnóstico                                                                                    |
+| POST   | `/service-orders/:id/finish`           | `ADMIN`/`MECHANIC`           | Em execução → Finalizada, consumindo as peças                                                                                  |
+| POST   | `/service-orders/:id/deliver`          | `ADMIN`/`ATTENDANT`          | Finalizada → Entregue                                                                                                          |
 
 Aprovar e finalizar gravam a OS e o estoque na **mesma transação**: sem saldo para qualquer peça, nada é
 alterado (`422 INSUFFICIENT_STOCK`). Transição inválida responde `422 INVALID_ORDER_TRANSITION`.

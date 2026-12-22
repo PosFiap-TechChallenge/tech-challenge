@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { canTransition, isEditable, ORDER_STATUSES, type OrderStatus } from './OrderStatus.ts';
+import {
+  ACTIVE_ORDER_STATUSES,
+  canTransition,
+  isEditable,
+  LISTABLE_ORDER_STATUSES,
+  ORDER_STATUSES,
+  type OrderStatus,
+} from './OrderStatus.ts';
 
 const ALLOWED: ReadonlyArray<[OrderStatus, OrderStatus]> = [
   ['RECEIVED', 'IN_DIAGNOSIS'],
@@ -44,5 +51,27 @@ describe('OrderStatus', () => {
 
   it('so permite editar itens antes do orcamento ser enviado', () => {
     expect(ORDER_STATUSES.filter(isEditable)).toEqual(['RECEIVED', 'IN_DIAGNOSIS']);
+  });
+
+  it('ativas seguem a prioridade da listagem, sem finalizadas nem entregues', () => {
+    expect(ACTIVE_ORDER_STATUSES).toEqual([
+      'IN_EXECUTION',
+      'AWAITING_APPROVAL',
+      'IN_DIAGNOSIS',
+      'RECEIVED',
+    ]);
+  });
+
+  it('listaveis sao as ativas mais FINISHED; DELIVERED nunca e listavel', () => {
+    expect(LISTABLE_ORDER_STATUSES).toEqual([...ACTIVE_ORDER_STATUSES, 'FINISHED']);
+    expect(LISTABLE_ORDER_STATUSES).not.toContain('DELIVERED');
+  });
+
+  it('a prioridade da listagem e o inverso da ordem do fluxo', () => {
+    const flowWithoutClosed = ORDER_STATUSES.filter(
+      (status) => status !== 'FINISHED' && status !== 'DELIVERED',
+    );
+
+    expect([...flowWithoutClosed].reverse()).toEqual(ACTIVE_ORDER_STATUSES);
   });
 });

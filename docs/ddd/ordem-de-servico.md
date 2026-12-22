@@ -169,7 +169,7 @@ transação inteira.
 | Método e rota                                 | Quem             | Comando / consulta                                 |
 | --------------------------------------------- | ---------------- | -------------------------------------------------- |
 | `POST /service-orders`                        | ADMIN, ATTENDANT | Identificar cliente, cadastrar veículo, criar OS   |
-| `GET /service-orders`                         | autenticado      | Listar (filtros `status`, `customerId`, paginação) |
+| `GET /service-orders`                         | autenticado      | Listar as ativas, priorizadas pelo status (abaixo) |
 | `GET /service-orders/:id`                     | autenticado      | Detalhar: itens, orçamento, total e histórico      |
 | `POST /service-orders/:id/services`           | autenticado      | Adicionar serviço                                  |
 | `DELETE /service-orders/:id/services/:itemId` | autenticado      | Remover serviço (antes do envio)                   |
@@ -183,6 +183,18 @@ transação inteira.
 | `POST /service-orders/:id/deliver`            | ADMIN, ATTENDANT | Entregar o veículo                                 |
 | `GET /tracking/:id?document=`                 | **pública**      | Cliente acompanha a própria OS                     |
 | `GET /reports/execution-time`                 | ADMIN            | Tempo médio de execução, geral e por serviço       |
+
+### Listagem
+
+`GET /service-orders` segue a prioridade **Em execução > Aguardando aprovação > Em diagnóstico > Recebida** e,
+dentro do mesmo status, das mais antigas para as mais novas, com desempate pelo id. Sem filtro, as OS
+finalizadas e entregues ficam fora: é uma exclusão lógica, só um filtro na consulta, e as OS continuam no banco,
+no detalhe pelo id e no acompanhamento. A equipe vê as prontas para entrega com `?status=FINISHED`; `DELIVERED`
+não é listável (`400`).
+
+A ordenação usa `status desc` no banco: o PostgreSQL ordena o enum `order_status` pela ordem de declaração, que é
+a do fluxo. O teste de integração do repositório trava essa dependência. O índice composto `(status, created_at)`
+atende a consulta.
 
 ### Acompanhamento pelo cliente
 

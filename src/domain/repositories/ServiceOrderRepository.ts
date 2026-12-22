@@ -1,10 +1,11 @@
 import type { ServiceOrder, ServiceOrderId } from '../aggregates/ServiceOrder.ts';
 import type { OrderStatus } from '../value-objects/OrderStatus.ts';
 
+/** Ordena por status (Em Execucao primeiro) e, no mesmo status, das mais antigas para as mais novas. */
 export type ServiceOrderListQuery = {
   page: number;
   pageSize: number;
-  status?: OrderStatus | undefined;
+  statuses: readonly OrderStatus[];
   customerId?: string | undefined;
 };
 

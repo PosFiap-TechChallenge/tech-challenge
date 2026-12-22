@@ -13,6 +13,7 @@ import type { PartRepository } from '../../../domain/repositories/PartRepository
 import type { ServiceOrderRepository } from '../../../domain/repositories/ServiceOrderRepository.ts';
 import type { ServiceRepository } from '../../../domain/repositories/ServiceRepository.ts';
 import type { VehicleRepository } from '../../../domain/repositories/VehicleRepository.ts';
+import type { OrderStatus } from '../../../domain/value-objects/OrderStatus.ts';
 import { container } from '../../di/Container.ts';
 import { required } from '../../../domain/test/mocks/required.ts';
 import { resetDatabase } from '../testing/resetDatabase.ts';
@@ -189,31 +190,159 @@ describe('PrismaServiceOrderRepository (PostgreSQL)', () => {
   });
 
   describe('list', () => {
-    it('pagina, filtra por status e por cliente e informa o total', async () => {
-      const first = await newOrder(fixture);
-      await newOrder(fixture);
-      await newOrder(fixture);
-      first.startDiagnosis();
-      await repository.update(first);
+    const ALL_ACTIVE = ['IN_EXECUTION', 'AWAITING_APPROVAL', 'IN_DIAGNOSIS', 'RECEIVED'] as const;
 
-      const page = await repository.list({ page: 2, pageSize: 2 });
-      const diagnosing = await repository.list({ page: 1, pageSize: 10, status: 'IN_DIAGNOSIS' });
-      const ofCustomer = await repository.list({
+    async function orderIn(
+      status: OrderStatus,
+      createdAt: string,
+      owner: Pick<Fixture, 'customer' | 'vehicle'> = fixture,
+    ): Promise<ServiceOrder> {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(createdAt));
+
+      try {
+        const order = ServiceOrder.create({
+          customerId: owner.customer.id,
+          vehicleId: owner.vehicle.id,
+        });
+        advance(order, status);
+        await repository.create(order);
+
+        return order;
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+
+    function advance(order: ServiceOrder, status: OrderStatus): void {
+      const steps: ReadonlyArray<() => void> = [
+        () => order.startDiagnosis(),
+        () => {
+          order.addService(fixture.service.toData());
+          order.addPart(fixture.part.toData(), 1);
+          order.sendBudget();
+        },
+        () => order.approveBudget(),
+        () => order.finish(),
+        () => order.deliver(),
+      ];
+
+      for (const step of steps) {
+        if (order.status === status) {
+          return;
+        }
+
+        step();
+      }
+    }
+
+    async function secondOwner(): Promise<Pick<Fixture, 'customer' | 'vehicle'>> {
+      const customer = Customer.create({
+        name: 'Maria Souza',
+        document: '11222333000181',
+        email: null,
+        phone: null,
+      });
+      await customers.create(customer);
+
+      const vehicle = Vehicle.create({
+        plate: 'DEF4567',
+        brand: 'VW',
+        model: 'Gol',
+        year: 2020,
+        customerId: customer.id,
+      });
+      await vehicles.create(vehicle);
+
+      return { customer, vehicle };
+    }
+
+    function idsOf(page: { items: ServiceOrder[] }): string[] {
+      return page.items.map((order) => order.id);
+    }
+
+    it('ordena por status (execucao > aprovacao > diagnostico > recebida) sem finalizadas e entregues', async () => {
+      const received = await orderIn('RECEIVED', '2026-01-01T08:00:00Z');
+      const finished = await orderIn('FINISHED', '2026-01-02T08:00:00Z');
+      const diagnosing = await orderIn('IN_DIAGNOSIS', '2026-01-03T08:00:00Z');
+      const delivered = await orderIn('DELIVERED', '2026-01-04T08:00:00Z');
+      const awaiting = await orderIn('AWAITING_APPROVAL', '2026-01-05T08:00:00Z');
+      const executing = await orderIn('IN_EXECUTION', '2026-01-06T08:00:00Z');
+
+      const page = await repository.list({ page: 1, pageSize: 10, statuses: ALL_ACTIVE });
+
+      expect(page.items.map((order) => order.status)).toEqual(ALL_ACTIVE);
+      expect(idsOf(page)).toEqual([executing.id, awaiting.id, diagnosing.id, received.id]);
+      expect(page.total).toBe(4);
+      expect(await reload(finished)).toMatchObject({ status: 'FINISHED' });
+      expect(await reload(delivered)).toMatchObject({ status: 'DELIVERED' });
+    });
+
+    it('dentro do mesmo status traz as mais antigas primeiro, desempatando pelo id', async () => {
+      const newer = await orderIn('RECEIVED', '2026-01-03T08:00:00Z');
+      const older = await orderIn('RECEIVED', '2026-01-01T08:00:00Z');
+      const tieA = await orderIn('RECEIVED', '2026-01-02T08:00:00Z');
+      const tieB = await orderIn('RECEIVED', '2026-01-02T08:00:00Z');
+      const executingNewest = await orderIn('IN_EXECUTION', '2026-01-09T08:00:00Z');
+      const tied = [tieA.id, tieB.id].sort();
+
+      const page = await repository.list({ page: 1, pageSize: 10, statuses: ALL_ACTIVE });
+
+      expect(idsOf(page)).toEqual([executingNewest.id, older.id, ...tied, newer.id]);
+    });
+
+    it('a pagina 2 continua a ordem da pagina 1 e o total ignora as excluidas', async () => {
+      const executing = await orderIn('IN_EXECUTION', '2026-01-05T08:00:00Z');
+      const diagnosing = await orderIn('IN_DIAGNOSIS', '2026-01-01T08:00:00Z');
+      const receivedOld = await orderIn('RECEIVED', '2026-01-02T08:00:00Z');
+      const receivedNew = await orderIn('RECEIVED', '2026-01-03T08:00:00Z');
+      await orderIn('FINISHED', '2026-01-01T07:00:00Z');
+      await orderIn('DELIVERED', '2026-01-01T06:00:00Z');
+
+      const first = await repository.list({ page: 1, pageSize: 3, statuses: ALL_ACTIVE });
+      const second = await repository.list({ page: 2, pageSize: 3, statuses: ALL_ACTIVE });
+      const beyond = await repository.list({ page: 3, pageSize: 3, statuses: ALL_ACTIVE });
+
+      expect(idsOf(first)).toEqual([executing.id, diagnosing.id, receivedOld.id]);
+      expect(idsOf(second)).toEqual([receivedNew.id]);
+      expect(beyond.items).toEqual([]);
+      expect([first.total, second.total, beyond.total]).toEqual([4, 4, 4]);
+    });
+
+    it('filtra so as finalizadas e combina com o cliente', async () => {
+      const other = await secondOwner();
+      const mineNew = await orderIn('FINISHED', '2026-01-04T08:00:00Z');
+      const mineOld = await orderIn('FINISHED', '2026-01-01T08:00:00Z');
+      const theirs = await orderIn('FINISHED', '2026-01-02T08:00:00Z', other);
+      await orderIn('IN_EXECUTION', '2026-01-03T08:00:00Z');
+      await orderIn('DELIVERED', '2026-01-03T08:00:00Z');
+
+      const finished = await repository.list({ page: 1, pageSize: 10, statuses: ['FINISHED'] });
+      const mine = await repository.list({
         page: 1,
         pageSize: 10,
+        statuses: ['FINISHED'],
         customerId: fixture.customer.id,
       });
-      const ofOther = await repository.list({
+      const nobody = await repository.list({
         page: 1,
         pageSize: 10,
+        statuses: ALL_ACTIVE,
         customerId: '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d',
       });
 
-      expect(page.total).toBe(3);
-      expect(page.items).toHaveLength(1);
-      expect(diagnosing.items.map((order) => order.id)).toEqual([first.id]);
-      expect(ofCustomer.total).toBe(3);
-      expect(ofOther.total).toBe(0);
+      expect(idsOf(finished)).toEqual([mineOld.id, theirs.id, mineNew.id]);
+      expect(idsOf(mine)).toEqual([mineOld.id, mineNew.id]);
+      expect(nobody).toEqual({ items: [], total: 0 });
+    });
+
+    it('lista vazia de status nao devolve nada', async () => {
+      await orderIn('RECEIVED', '2026-01-01T08:00:00Z');
+
+      expect(await repository.list({ page: 1, pageSize: 10, statuses: [] })).toEqual({
+        items: [],
+        total: 0,
+      });
     });
   });
 

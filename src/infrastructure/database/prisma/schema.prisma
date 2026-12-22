@@ -193,6 +193,7 @@ model ServiceOrder {
   @@index([vehicleId])
   @@index([status])
   @@index([createdAt])
+  @@index([status, createdAt])
   @@map("service_orders")
 }
 

@@ -10,6 +10,20 @@ export const ORDER_STATUSES = [
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/** OS em andamento, na prioridade da listagem: Em Execucao > Aguardando Aprovacao > Diagnostico > Recebida. */
+export const ACTIVE_ORDER_STATUSES = [
+  'IN_EXECUTION',
+  'AWAITING_APPROVAL',
+  'IN_DIAGNOSIS',
+  'RECEIVED',
+] as const satisfies readonly OrderStatus[];
+
+/** Filtros aceitos na listagem: FINISHED so de forma explicita; DELIVERED e historico. */
+export const LISTABLE_ORDER_STATUSES = [
+  ...ACTIVE_ORDER_STATUSES,
+  'FINISHED',
+] as const satisfies readonly OrderStatus[];
+
 export const OrderStatus = {
   RECEIVED: 'RECEIVED',
   IN_DIAGNOSIS: 'IN_DIAGNOSIS',

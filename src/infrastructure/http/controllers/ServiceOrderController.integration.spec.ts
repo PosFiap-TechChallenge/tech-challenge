@@ -477,6 +477,30 @@ describe('Ordem de Servico (HTTP + PostgreSQL)', () => {
       expect((await request(app).get(`/service-orders/${first}`)).status).toBe(401);
     });
 
+    it('lista as ativas por prioridade de status e esconde finalizadas e entregues', async () => {
+      const delivered = await openOrder();
+      const finished = await openOrder({ ...newVehicle, plate: 'DEF-4567' });
+      const received = await openOrder({ ...newVehicle, plate: 'GHI-8J90' });
+      const diagnosing = await openOrder({ ...newVehicle, plate: 'JKL-1M23' });
+      for (const orderId of [delivered, finished]) {
+        await quote(orderId);
+        await attendant.post(`/service-orders/${orderId}/budget/approve`).expect(200);
+        await mechanic.post(`/service-orders/${orderId}/finish`).expect(200);
+      }
+      await attendant.post(`/service-orders/${delivered}/deliver`).expect(200);
+      await mechanic.post(`/service-orders/${diagnosing}/diagnosis`).expect(200);
+
+      const active = (await mechanic.get('/service-orders').expect(200)).body;
+      const ready = (await attendant.get('/service-orders?status=FINISHED').expect(200)).body;
+      const history = await attendant.get('/service-orders?status=DELIVERED');
+
+      expect(active.items.map((item: { id: string }) => item.id)).toEqual([diagnosing, received]);
+      expect(active).toMatchObject({ total: 2, totalPages: 1 });
+      expect(ready.items.map((item: { id: string }) => item.id)).toEqual([finished]);
+      expect(history.status).toBe(400);
+      expect((await mechanic.get(`/service-orders/${delivered}`)).body.status).toBe('DELIVERED');
+    });
+
     it('cada papel so executa os comandos da sua etapa', async () => {
       const orderId = await openOrder();
 

@@ -200,12 +200,17 @@ function registerOrderBasics(registry: OpenAPIRegistry, order: object): void {
     path: '/service-orders',
     tags: [ORDERS_TAG],
     security: [{ [BEARER_AUTH]: [] }],
-    summary: 'Lista as OS com paginacao e filtros por status e cliente',
+    summary: 'Lista as OS ativas, priorizadas por status e das mais antigas para as mais novas',
+    description:
+      'Ordem: IN_EXECUTION > AWAITING_APPROVAL > IN_DIAGNOSIS > RECEIVED e, no mesmo status, ' +
+      'por data de abertura crescente. Sem filtro, OS FINISHED e DELIVERED ficam fora da ' +
+      'listagem (exclusao logica: continuam acessiveis pelo id). status=FINISHED lista as ' +
+      'prontas para entrega; status=DELIVERED responde 400.',
     request: { query: listServiceOrdersInputSchema },
     responses: {
       401: unauthorized,
       200: { description: 'Pagina de OS', content: { 'application/json': { schema: page } } },
-      400: { description: 'Parametros invalidos' },
+      400: { description: 'Parametros invalidos, inclusive status=DELIVERED' },
     },
   });
 

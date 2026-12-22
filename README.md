@@ -575,7 +575,7 @@ Reservar, liberar e consumir peças não têm rota: são disparados pela Ordem d
 | Método | Rota                                   | Acesso                       | Descrição                                                      |
 | ------ | -------------------------------------- | ---------------------------- | -------------------------------------------------------------- |
 | POST   | `/service-orders`                      | `ADMIN`/`ATTENDANT`          | Abre a OS (Recebida): cliente por CPF/CNPJ, veículo pela placa |
-| GET    | `/service-orders`                      | qualquer usuário autenticado | Lista paginada, filtros `status` e `customerId`                |
+| GET    | `/service-orders`                      | qualquer usuário autenticado | Ativas por prioridade de status, mais antigas primeiro (\*)    |
 | GET    | `/service-orders/:id`                  | qualquer usuário autenticado | Detalha: itens, orçamento, total e histórico                   |
 | POST   | `/service-orders/:id/services`         | qualquer usuário autenticado | Inclui serviço do catálogo (preço congelado)                   |
 | DELETE | `/service-orders/:id/services/:itemId` | qualquer usuário autenticado | Remove serviço (antes do envio do orçamento)                   |
@@ -587,6 +587,11 @@ Reservar, liberar e consumir peças não têm rota: são disparados pela Ordem d
 | POST   | `/service-orders/:id/budget/reject`    | `ADMIN`/`ATTENDANT`          | Registra a rejeição: volta a Em diagnóstico                    |
 | POST   | `/service-orders/:id/finish`           | `ADMIN`/`MECHANIC`           | Em execução → Finalizada, consumindo as peças                  |
 | POST   | `/service-orders/:id/deliver`          | `ADMIN`/`ATTENDANT`          | Finalizada → Entregue                                          |
+
+(\*) A listagem segue a prioridade **Em execução > Aguardando aprovação > Em diagnóstico > Recebida** e,
+no mesmo status, das mais antigas para as mais novas. OS finalizadas e entregues ficam fora da listagem padrão
+(exclusão lógica: nada é apagado, e o detalhe pelo id continua respondendo). `?status=FINISHED` lista as
+prontas para entrega; `?status=DELIVERED` responde `400`.
 
 Aprovar e finalizar gravam a OS e o estoque na **mesma transação**: sem saldo para qualquer peça, nada é
 alterado (`422 INSUFFICIENT_STOCK`). Transição inválida responde `422 INVALID_ORDER_TRANSITION`.

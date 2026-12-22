@@ -27,6 +27,16 @@ import {
 const UNIQUE_CONSTRAINT_VIOLATION = 'P2002';
 const FOREIGN_KEY_VIOLATION = 'P2003';
 
+/**
+ * O PostgreSQL ordena enum pela ordem de declaracao (RECEIVED ... DELIVERED), entao
+ * `status desc` da a prioridade da listagem. O teste de integracao trava essa dependencia.
+ */
+const LIST_ORDER: Prisma.ServiceOrderOrderByWithRelationInput[] = [
+  { status: 'desc' },
+  { createdAt: 'asc' },
+  { id: 'asc' },
+];
+
 type OverallRow = { orders: number; average: number | null };
 
 function hasPrismaErrorCode(error: unknown, code: string): boolean {
@@ -75,11 +85,11 @@ export class PrismaServiceOrderRepository implements ServiceOrderRepository {
   async list({
     page,
     pageSize,
-    status,
+    statuses,
     customerId,
   }: ServiceOrderListQuery): Promise<ServiceOrderPage> {
     const where: Prisma.ServiceOrderWhereInput = {
-      ...(status === undefined ? {} : { status }),
+      status: { in: [...statuses] },
       ...(customerId === undefined ? {} : { customerId }),
     };
 
@@ -87,7 +97,7 @@ export class PrismaServiceOrderRepository implements ServiceOrderRepository {
       this.prisma.serviceOrder.findMany({
         where,
         include: SERVICE_ORDER_INCLUDE,
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        orderBy: LIST_ORDER,
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),

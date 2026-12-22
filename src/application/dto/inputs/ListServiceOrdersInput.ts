@@ -1,4 +1,5 @@
 import { serviceOrderSchema } from '../../../domain/schemas/ServiceOrderSchema.ts';
+import { LISTABLE_ORDER_STATUSES } from '../../../domain/value-objects/OrderStatus.ts';
 import { z } from '../Zod.ts';
 
 export const SERVICE_ORDERS_DEFAULT_PAGE_SIZE = 20;
@@ -12,9 +13,14 @@ export const listServiceOrdersInputSchema = z.object({
     .min(1)
     .max(SERVICE_ORDERS_MAX_PAGE_SIZE)
     .default(SERVICE_ORDERS_DEFAULT_PAGE_SIZE),
-  status: serviceOrderSchema.shape.status
+  status: z
+    .enum(LISTABLE_ORDER_STATUSES)
     .optional()
-    .openapi({ description: 'Filtra as OS pelo status' }),
+    .openapi({
+      description:
+        'Sem filtro, lista so as OS ativas. FINISHED lista as prontas para entrega; ' +
+        'DELIVERED nao e listavel (consulte pelo id)',
+    }),
   customerId: serviceOrderSchema.shape.customerId
     .optional()
     .openapi({ description: 'Filtra as OS de um cliente' }),

@@ -434,6 +434,68 @@ describe('ServiceOrder', () => {
     );
   });
 
+  describe('hasBudgetDecision', () => {
+    function rejected(): ServiceOrder {
+      const order = makeServiceOrderIn('AWAITING_APPROVAL');
+      order.rejectBudget();
+
+      return order;
+    }
+
+    it('orcamento pendente ainda nao tem decisao', () => {
+      const order = makeServiceOrderIn('AWAITING_APPROVAL');
+
+      expect(order.hasBudgetDecision('APPROVED')).toBe(false);
+      expect(order.hasBudgetDecision('REJECTED')).toBe(false);
+    });
+
+    it.each(['RECEIVED', 'IN_DIAGNOSIS'] as const)(
+      'OS em %s sem orcamento nao tem decisao',
+      (status) => {
+        const order = makeServiceOrderIn(status);
+
+        expect(order.hasBudgetDecision('APPROVED')).toBe(false);
+        expect(order.hasBudgetDecision('REJECTED')).toBe(false);
+      },
+    );
+
+    it.each(['IN_EXECUTION', 'FINISHED', 'DELIVERED'] as const)(
+      'aprovacao continua registrada com a OS em %s',
+      (status) => {
+        const order = makeServiceOrderIn(status);
+
+        expect(order.hasBudgetDecision('APPROVED')).toBe(true);
+        expect(order.hasBudgetDecision('REJECTED')).toBe(false);
+      },
+    );
+
+    it('rejeicao vale enquanto a OS esta de volta ao diagnostico', () => {
+      const order = rejected();
+
+      expect(order.hasBudgetDecision('REJECTED')).toBe(true);
+      expect(order.hasBudgetDecision('APPROVED')).toBe(false);
+    });
+
+    it('novo orcamento enviado depois da rejeicao volta a ficar sem decisao', () => {
+      const order = rejected();
+      order.sendBudget();
+
+      expect(order.hasBudgetDecision('REJECTED')).toBe(false);
+      expect(order.hasBudgetDecision('APPROVED')).toBe(false);
+    });
+
+    it('consultar a decisao nao altera a OS nem levanta eventos', () => {
+      const order = makeServiceOrderIn('IN_EXECUTION');
+      order.clearEvents();
+      const history = statusesFrom(order);
+
+      order.hasBudgetDecision('APPROVED');
+
+      expect(statusesFrom(order)).toEqual(history);
+      expect(order.raisedEvents).toEqual([]);
+    });
+  });
+
   describe('finish', () => {
     it('finaliza a OS e conclui os itens de servico com o tempo de execucao', () => {
       const order = makeServiceOrderIn('IN_EXECUTION');

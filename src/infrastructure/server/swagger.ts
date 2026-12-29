@@ -35,6 +35,7 @@ import {
   servicePageOutputSchema,
 } from '../../application/dto/outputs/ServiceOutput.ts';
 import { registerServiceOrderPaths } from './swaggerServiceOrders.ts';
+import { registerWebhookPaths } from './swaggerWebhooks.ts';
 import { adjustStockInputSchema } from '../../application/dto/inputs/AdjustStockInput.ts';
 import { createPartInputSchema } from '../../application/dto/inputs/CreatePartInput.ts';
 import { listPartsInputSchema } from '../../application/dto/inputs/ListPartsInput.ts';
@@ -645,6 +646,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
   registerPartPaths(registry);
   registerServicePaths(registry);
   registerServiceOrderPaths(registry);
+  registerWebhookPaths(registry);
 
   const generator = new OpenApiGeneratorV3(registry.definitions);
 

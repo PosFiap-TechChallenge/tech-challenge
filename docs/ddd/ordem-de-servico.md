@@ -179,10 +179,23 @@ transação inteira.
 | `POST /service-orders/:id/budget/send`        | ADMIN, ATTENDANT | Gerar e enviar o orçamento                         |
 | `POST /service-orders/:id/budget/approve`     | ADMIN, ATTENDANT | Registrar aprovação (inicia a execução, reserva)   |
 | `POST /service-orders/:id/budget/reject`      | ADMIN, ATTENDANT | Registrar rejeição (volta ao diagnóstico)          |
+| `POST /webhooks/budget-decision`              | externo (HMAC)   | Decisão avisada por sistema externo (ver abaixo)   |
 | `POST /service-orders/:id/finish`             | ADMIN, MECHANIC  | Finalizar serviço (consome as peças)               |
 | `POST /service-orders/:id/deliver`            | ADMIN, ATTENDANT | Entregar o veículo                                 |
 | `GET /tracking/:id?document=`                 | **pública**      | Cliente acompanha a própria OS                     |
 | `GET /reports/execution-time`                 | ADMIN            | Tempo médio de execução, geral e por serviço       |
+
+### Decisão do orçamento por sistema externo
+
+`POST /webhooks/budget-decision` recebe a aprovação ou a recusa do cliente avisada por outro sistema, sem JWT e
+autenticada por assinatura HMAC-SHA256 do corpo bruto com o timestamp (janela de 5 minutos). Aplica as mesmas
+regras dos comandos da oficina, pelo mesmo executor de comandos: aprovar inicia a execução e reserva as peças na
+mesma transação, e recusar devolve a OS ao diagnóstico.
+
+Sistemas externos reenviam avisos, então a decisão é idempotente. A regra fica no agregado
+(`ServiceOrder.hasBudgetDecision`): a aprovação continua valendo depois da execução, e a recusa vale enquanto a OS
+está no diagnóstico. Reenviar a mesma decisão devolve o estado atual sem novo efeito; a decisão contrária responde
+`422 INVALID_ORDER_TRANSITION`.
 
 ### Acompanhamento pelo cliente
 

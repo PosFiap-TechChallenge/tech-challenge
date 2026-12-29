@@ -25,6 +25,7 @@ import type { Brand } from '../shared/Brand.ts';
 import { generateId } from '../shared/Entity.ts';
 import { parseSchema } from '../shared/parseSchema.ts';
 import { Budget } from '../value-objects/Budget.ts';
+import type { BudgetDecision } from '../value-objects/BudgetStatus.ts';
 import { Money } from '../value-objects/Money.ts';
 import { canTransition, isEditable, OrderStatus } from '../value-objects/OrderStatus.ts';
 import { Quantity } from '../value-objects/Quantity.ts';
@@ -310,6 +311,18 @@ export class ServiceOrder extends AggregateRoot<ServiceOrderProps, ServiceOrderI
     this.props.budget = this.requireBudget().reject(now);
     this.transitionTo(OrderStatus.IN_DIAGNOSIS, now);
     this.raiseEvent(new BudgetRejectedEvent({ orderId: this.id }));
+  }
+
+  /**
+   * A decisao ja esta aplicada ao orcamento atual: reenviar o mesmo aviso nao muda a OS.
+   * A rejeicao so vale enquanto a OS esta no diagnostico; um novo envio abre outro orcamento.
+   */
+  hasBudgetDecision(decision: BudgetDecision): boolean {
+    if (this.props.budget?.status !== decision) {
+      return false;
+    }
+
+    return decision === 'APPROVED' || this.props.status === OrderStatus.IN_DIAGNOSIS;
   }
 
   finish(): void {

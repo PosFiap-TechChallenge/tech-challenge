@@ -33,6 +33,7 @@ export default defineConfig({
       DATABASE_URL: databaseUrl,
       CORS_ORIGIN: '*',
       JWT_SECRET: 'segredo-de-teste-com-pelo-menos-32-caracteres',
+      BUDGET_WEBHOOK_SECRET: 'segredo-do-webhook-de-teste-com-32-caracteres',
     },
   },
 });

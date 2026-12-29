@@ -5,12 +5,18 @@ import type { EventPublisher } from '../../domain/providers/EventPublisher.ts';
 import type { PasswordHasher } from '../../domain/providers/PasswordHasher.ts';
 import type { UnitOfWork } from '../../domain/providers/UnitOfWork.ts';
 import type { TokenProvider } from '../../domain/providers/TokenProvider.ts';
+import type { WebhookSignatureVerifier } from '../../domain/providers/WebhookSignatureVerifier.ts';
 import { PrismaUnitOfWork } from '../database/PrismaUnitOfWork.ts';
 import { env } from '../env/Env.ts';
 import { MinimumStockReachedAlertHandler } from '../events/handlers/MinimumStockReachedAlertHandler.ts';
 import { InProcessEventPublisher } from '../events/InProcessEventPublisher.ts';
 import { AuthMiddleware } from '../http/middlewares/AuthMiddleware.ts';
+import { WebhookSignatureMiddleware } from '../http/middlewares/WebhookSignatureMiddleware.ts';
 import { JoseTokenProvider, type JwtConfig } from '../providers/JoseTokenProvider.ts';
+import {
+  HmacWebhookSignatureVerifier,
+  type WebhookConfig,
+} from '../providers/HmacWebhookSignatureVerifier.ts';
 import { ScryptPasswordHasher } from '../providers/ScryptPasswordHasher.ts';
 
 export function configureProviders(container: Container): void {
@@ -24,6 +30,19 @@ export function configureProviders(container: Container): void {
   container.bind<TokenProvider>(TYPES.TokenProvider).to(JoseTokenProvider).inSingletonScope();
   container.bind<PasswordHasher>(TYPES.PasswordHasher).to(ScryptPasswordHasher).inSingletonScope();
   container.bind<AuthMiddleware>(TYPES.AuthMiddleware).to(AuthMiddleware).inSingletonScope();
+
+  container.bind<WebhookConfig>(TYPES.WebhookConfig).toConstantValue({
+    secret: env.BUDGET_WEBHOOK_SECRET,
+    toleranceSeconds: env.BUDGET_WEBHOOK_TOLERANCE_SECONDS,
+  });
+  container
+    .bind<WebhookSignatureVerifier>(TYPES.WebhookSignatureVerifier)
+    .to(HmacWebhookSignatureVerifier)
+    .inSingletonScope();
+  container
+    .bind<WebhookSignatureMiddleware>(TYPES.WebhookSignatureMiddleware)
+    .to(WebhookSignatureMiddleware)
+    .inSingletonScope();
 
   container
     .bind<DomainEventHandler>(TYPES.DomainEventHandler)

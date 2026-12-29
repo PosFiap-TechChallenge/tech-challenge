@@ -31,6 +31,7 @@ import { FinishServiceUseCase } from '../../application/use-cases/service-orders
 import { GetAverageExecutionTimeUseCase } from '../../application/use-cases/service-orders/GetAverageExecutionTimeUseCase.ts';
 import { GetServiceOrderByIdUseCase } from '../../application/use-cases/service-orders/GetServiceOrderByIdUseCase.ts';
 import { ListServiceOrdersUseCase } from '../../application/use-cases/service-orders/ListServiceOrdersUseCase.ts';
+import { ReceiveBudgetDecisionUseCase } from '../../application/use-cases/service-orders/ReceiveBudgetDecisionUseCase.ts';
 import { RejectBudgetUseCase } from '../../application/use-cases/service-orders/RejectBudgetUseCase.ts';
 import { RemovePartFromOrderUseCase } from '../../application/use-cases/service-orders/RemovePartFromOrderUseCase.ts';
 import { RemoveServiceFromOrderUseCase } from '../../application/use-cases/service-orders/RemoveServiceFromOrderUseCase.ts';
@@ -219,6 +220,10 @@ export function configureUseCases(container: Container): void {
   container
     .bind<RejectBudgetUseCase>(TYPES.RejectBudgetUseCase)
     .to(RejectBudgetUseCase)
+    .inTransientScope();
+  container
+    .bind<ReceiveBudgetDecisionUseCase>(TYPES.ReceiveBudgetDecisionUseCase)
+    .to(ReceiveBudgetDecisionUseCase)
     .inTransientScope();
   container
     .bind<FinishServiceUseCase>(TYPES.FinishServiceUseCase)

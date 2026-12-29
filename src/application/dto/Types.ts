@@ -4,12 +4,15 @@ export const TYPES = {
   DatabaseUrl: Symbol.for('DatabaseUrl'),
   JwtConfig: Symbol.for('JwtConfig'),
   AuthMiddleware: Symbol.for('AuthMiddleware'),
+  WebhookConfig: Symbol.for('WebhookConfig'),
+  WebhookSignatureMiddleware: Symbol.for('WebhookSignatureMiddleware'),
 
   // Providers
   TokenProvider: Symbol.for('TokenProvider'),
   PasswordHasher: Symbol.for('PasswordHasher'),
   EventPublisher: Symbol.for('EventPublisher'),
   UnitOfWork: Symbol.for('UnitOfWork'),
+  WebhookSignatureVerifier: Symbol.for('WebhookSignatureVerifier'),
 
   // Repositorios
   UserRepository: Symbol.for('UserRepository'),
@@ -59,6 +62,7 @@ export const TYPES = {
   SendBudgetUseCase: Symbol.for('SendBudgetUseCase'),
   ApproveBudgetUseCase: Symbol.for('ApproveBudgetUseCase'),
   RejectBudgetUseCase: Symbol.for('RejectBudgetUseCase'),
+  ReceiveBudgetDecisionUseCase: Symbol.for('ReceiveBudgetDecisionUseCase'),
   FinishServiceUseCase: Symbol.for('FinishServiceUseCase'),
   DeliverVehicleUseCase: Symbol.for('DeliverVehicleUseCase'),
   TrackServiceOrderUseCase: Symbol.for('TrackServiceOrderUseCase'),

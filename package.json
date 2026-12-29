@@ -25,6 +25,7 @@
     "migrate": "prisma migrate dev --schema src/infrastructure/database/prisma/schema.prisma",
     "migrate:deploy": "prisma migrate deploy --schema src/infrastructure/database/prisma/schema.prisma",
     "seed:admin": "tsx --env-file=.env src/infrastructure/database/seed/seedAdmin.ts",
+    "demo:webhook": "tsx --env-file=.env scripts/budget-webhook-demo.ts",
     "studio": "prisma studio --schema src/infrastructure/database/prisma/schema.prisma",
     "docker:up": "docker compose up -d --build --wait",
     "docker:down": "docker compose down --remove-orphans",

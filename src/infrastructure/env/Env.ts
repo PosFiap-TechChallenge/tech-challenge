@@ -14,6 +14,10 @@ const envSchema = z.object({
   JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(3600),
   JWT_ISSUER: z.string().min(1).default('techchallenge-api'),
   JWT_AUDIENCE: z.string().min(1).default('techchallenge-clients'),
+  BUDGET_WEBHOOK_SECRET: z
+    .string()
+    .min(32, 'BUDGET_WEBHOOK_SECRET deve ter ao menos 32 caracteres'),
+  BUDGET_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().positive().default(300),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -5,8 +5,11 @@ import type { Container } from 'inversify';
 import swaggerUi from 'swagger-ui-express';
 import { TYPES } from '../../application/dto/Types.ts';
 import { env } from '../env/Env.ts';
+import { WEBHOOKS_PREFIX } from '../http/controllers/BudgetWebhookController.ts';
 import type { AuthMiddleware } from '../http/middlewares/AuthMiddleware.ts';
+import type { WebhookSignatureMiddleware } from '../http/middlewares/WebhookSignatureMiddleware.ts';
 import { errorHandler } from '../http/middlewares/errorHandler.ts';
+import { captureRawBody } from '../http/rawBody.ts';
 import { registerControllers } from '../http/routing/registerControllers.ts';
 import { buildOpenApiDocument } from './swagger.ts';
 
@@ -26,7 +29,11 @@ export function createApp(container: Container): Express {
     }),
   );
   app.use(cors({ origin: env.CORS_ORIGIN }));
-  app.use(express.json());
+  app.use(express.json({ verify: captureRawBody }));
+  app.use(
+    WEBHOOKS_PREFIX,
+    container.get<WebhookSignatureMiddleware>(TYPES.WebhookSignatureMiddleware).handle(),
+  );
 
   const router = Router();
 

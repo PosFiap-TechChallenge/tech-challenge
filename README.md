@@ -444,7 +444,7 @@ O comando `pnpm seed:admin` cria o usuário `ADMIN` inicial a partir do `.env`. 
 | `ADMIN` | `admin@oficina.com` | `TroqueEssaSenha123` |
 
 > Use essas credenciais **apenas em ambiente local**. Em qualquer outro ambiente, defina
-> `ADMIN_EMAIL`, `ADMIN_PASSWORD` e `JWT_SECRET` próprios.
+> `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET` e `BUDGET_WEBHOOK_SECRET` próprios.
 
 ### Obtendo um token
 
@@ -601,6 +601,49 @@ alterado (`422 INSUFFICIENT_STOCK`). Transição inválida responde `422 INVALID
 Toda a documentação do contexto, incluindo Event Storming, regras e transações, está em
 [Ordem de Serviço](docs/ddd/ordem-de-servico.md).
 
+### Webhook de decisão do orçamento
+
+Um sistema externo (portal do cliente, gateway de mensagens) avisa a aprovação ou a recusa do orçamento em
+`POST /webhooks/budget-decision`. A rota não usa JWT: ela só aceita o aviso assinado com HMAC-SHA256 e o
+segredo compartilhado `BUDGET_WEBHOOK_SECRET` (mínimo de 32 caracteres, validado na inicialização).
+
+| Header                | Valor                                                               |
+| --------------------- | ------------------------------------------------------------------- |
+| `X-Webhook-Timestamp` | Momento do envio em segundos Unix; vale por 5 minutos (anti-replay) |
+| `X-Webhook-Signature` | `sha256=<hex>` do HMAC-SHA256 de `"<timestamp>.<corpo bruto>"`      |
+
+Corpo: `{ "orderId": "<uuid>", "decision": "APPROVED" }` ou `"REJECTED"`.
+
+- **`APPROVED`:** inicia a execução e reserva as peças na mesma transação. Sem saldo: `422 INSUFFICIENT_STOCK`.
+- **`REJECTED`:** devolve a OS a Em diagnóstico.
+- **Reenvio da mesma decisão:** responde `200` com o estado atual, sem reservar nem gravar a OS de novo.
+- **Decisão contrária à já registrada:** `422 INVALID_ORDER_TRANSITION`.
+- **Assinatura ausente, inválida ou expirada:** `401` (`MISSING_SIGNATURE`, `INVALID_SIGNATURE`, `EXPIRED_SIGNATURE`), e a OS não muda.
+
+A resposta traz só `id`, `status` e `budget` (status e total), sem dados do cliente.
+
+**Testar todos os casos de uma vez:** com a API rodando (`pnpm dev`), rode `pnpm demo:webhook`. O script faz o
+papel do sistema externo, só por HTTP. Ele cria cliente, serviço, peça e duas OS com valores aleatórios (pode rodar
+várias vezes no mesmo banco) e confere aprovação, reenvio, decisão contrária, assinaturas inválidas, estoque
+insuficiente, recusa, OS inexistente e corpo inválido. Cada caso sai como `PASS` ou `FAIL`, e o comando termina com
+código 1 se algum falhar. Ele lê `BUDGET_WEBHOOK_SECRET`, `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env`; para outra
+URL, use `DEMO_BASE_URL=http://host:porta pnpm demo:webhook`.
+
+Exemplo de um aviso assinado, com o segredo do `.env`:
+
+```bash
+SECRET=$(grep '^BUDGET_WEBHOOK_SECRET=' .env | cut -d= -f2-)
+BODY='{"orderId":"<id da OS>","decision":"APPROVED"}'
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | sed 's/^.*= //')
+
+curl -i -X POST http://localhost:3000/webhooks/budget-decision \
+  -H 'Content-Type: application/json' \
+  -H "X-Webhook-Timestamp: $TS" \
+  -H "X-Webhook-Signature: sha256=$SIG" \
+  -d "$BODY"
+```
+
 ### Padrão de erros
 
 Todas as respostas de erro seguem o formato `{ "error": { "code", "message", "details?" } }`.
@@ -699,7 +742,7 @@ Controles já aplicados na aplicação:
 | Mass assignment              | Campos não previstos no DTO (ex.: `id`, `createdAt`) são descartados                                                                            |
 | Vazamento de informação      | Erros inesperados retornam mensagem genérica, sem stack trace ou detalhes do banco                                                              |
 | Cabeçalhos HTTP              | `helmet`                                                                                                                                        |
-| Segredos                     | `.env` fora do versionamento; `JWT_SECRET` com no mínimo 32 caracteres, validado na inicialização                                               |
+| Segredos                     | `.env` fora do versionamento; `JWT_SECRET` e `BUDGET_WEBHOOK_SECRET` com no mínimo 32 caracteres, validados na inicialização                    |
 | Container                    | Imagem final roda com usuário sem privilégios (`node`)                                                                                          |
 
 ---

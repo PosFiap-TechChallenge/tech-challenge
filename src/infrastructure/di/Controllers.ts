@@ -1,6 +1,7 @@
 import type { Container } from 'inversify';
 import { TYPES } from '../../application/dto/Types.ts';
 import { AuthController } from '../http/controllers/AuthController.ts';
+import { BudgetWebhookController } from '../http/controllers/BudgetWebhookController.ts';
 import { CustomerController } from '../http/controllers/CustomerController.ts';
 import { HealthController } from '../http/controllers/HealthController.ts';
 import { ReportController } from '../http/controllers/ReportController.ts';
@@ -25,5 +26,6 @@ export function configureControllers(container: Container): void {
   container.bind<object>(TYPES.Controller).to(ServiceOrderController).inSingletonScope();
   container.bind<object>(TYPES.Controller).to(ServiceOrderWorkflowController).inSingletonScope();
   container.bind<object>(TYPES.Controller).to(TrackingController).inSingletonScope();
+  container.bind<object>(TYPES.Controller).to(BudgetWebhookController).inSingletonScope();
   container.bind<object>(TYPES.Controller).to(ReportController).inSingletonScope();
 }

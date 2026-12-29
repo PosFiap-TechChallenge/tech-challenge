@@ -28,6 +28,7 @@ export default defineConfig({
       DB_DATABASE: 'techchallenge',
       CORS_ORIGIN: '*',
       JWT_SECRET: 'segredo-de-teste-com-pelo-menos-32-caracteres',
+      BUDGET_WEBHOOK_SECRET: 'segredo-do-webhook-de-teste-com-32-caracteres',
     },
     coverage: {
       provider: 'v8',
